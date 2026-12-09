@@ -1,0 +1,32 @@
+# 服务器离线部署：本地先 docker build，再 docker save 镜像传上来。
+# 页面走前端容器（公网入口 9529）；前后端通信在本机 docker 内网完成，
+# 后端 9528 供前端 /api 反代使用，无需 cpolar。
+services:
+  api:
+    image: matrix-work-num-sys-api:latest
+    ports:
+      - "${API_PORT:-9528}:9528"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "9528"
+      MYSQL_HOST: ${MYSQL_HOST:-host.docker.internal}
+      MYSQL_PORT: ${MYSQL_PORT:-3306}
+      MYSQL_USER: ${MYSQL_USER:-matrix}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-matrixworknum}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
+    volumes:
+      - ./MatrixWorkNumSysServer/archives:/app/archives
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  web:
+    image: matrix-work-num-sys-web:latest
+    ports:
+      - "${WEB_PORT:-9529}:80"
+    environment:
+      API_UPSTREAM: http://api:9528
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped

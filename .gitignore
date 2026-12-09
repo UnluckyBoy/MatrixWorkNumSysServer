@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# IDE
+.idea/
+
+# 归档产物（历史 PDF 与签名图片，运行时生成，不入库）
+archives/
+
+# 旧 SQLite 备份
+data.db.sqlite.bak
+
+# 打包产物
+*.tar
+*.tar.gz
+.env
+.env.server
