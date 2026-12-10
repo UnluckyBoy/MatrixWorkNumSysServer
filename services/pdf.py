@@ -145,29 +145,6 @@ def _signature_block(label: str, image_path: str, styles) -> object:
     return Paragraph(f"{label}：________________________", styles["sign"])
 
 
-def _signature_grid(record: dict, styles) -> object:
-    """四级签名网格：申请人、科室负责人、医务科、院领导。"""
-    rows = [
-        [
-            _signature_block("申请人签名", record.get("applicant_signature_path", ""), styles),
-            _signature_block("科室负责人签名", record.get("dept_signature_path", ""), styles),
-        ],
-        [
-            _signature_block("医务科审核签名", record.get("medical_signature_path", ""), styles),
-            _signature_block("院领导审核签名", record.get("leader_signature_path", ""), styles),
-        ],
-    ]
-    block = Table(rows, colWidths=[83 * mm, 83 * mm], hAlign="LEFT")
-    block.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-    ]))
-    return block
-
-
 def _date_line(sign_date: str) -> str:
     parts = (sign_date or "").split("-")
     if len(parts) == 3 and all(parts):
@@ -221,7 +198,21 @@ def generate_pdf(record: dict, output_path: Path) -> Path:
         ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
     ]))
 
-    signature_row = _signature_grid(record, styles)
+    signature_row = Table(
+        [[
+            _signature_block("申请人签名", record.get("applicant_signature_path", ""), styles),
+            _signature_block("科室负责人签名", record.get("dept_signature_path", ""), styles),
+        ]],
+        colWidths=[83 * mm, 83 * mm],
+        hAlign="LEFT",
+    )
+    signature_row.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    ]))
 
     story = [
         Paragraph("医疗机构工号申请表", styles["title"]),
@@ -323,7 +314,21 @@ def generate_event_pdf(record: dict, output_path: Path) -> Path:
         ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
     ]))
 
-    signature_row = _signature_grid(record, styles)
+    signature_row = Table(
+        [[
+            _signature_block("申请人签名", record.get("applicant_signature_path", ""), styles),
+            _signature_block("科室负责人签名", record.get("dept_signature_path", ""), styles),
+        ]],
+        colWidths=[83 * mm, 83 * mm],
+        hAlign="LEFT",
+    )
+    signature_row.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    ]))
 
     story = [
         Paragraph("医疗机构事件单申请表", styles["title"]),

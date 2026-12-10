@@ -11,12 +11,12 @@ from configs.config import ARCHIVES_DIR, BASE_DIR, SIGNATURE_DIR, SIGNATURE_KIND
 APPLICATION_FIELDS = [
     "app_no", "name", "gender", "id_card", "department", "position", "title",
     "education", "phone", "email", "hire_date", "license_no", "sign_date",
-    "current_level", "status", "review_note", "pdf_path", "created_at", "updated_at",
+    "status", "pdf_path", "created_at",
 ]
 
 EVENT_FIELDS = [
     "event_no", "name", "phone", "department", "apply_date", "remark",
-    "current_level", "status", "review_note", "pdf_path", "created_at", "updated_at",
+    "status", "pdf_path", "created_at",
 ]
 
 _DATA_URL_RE = re.compile(

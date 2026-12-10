@@ -5,11 +5,12 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import FileResponse
 
-from configs.config import SIGNATURE_KINDS, STATUS_PENDING_TEMPLATE
+from configs.config import SIGNATURE_KINDS
 from core.db import get_conn
 from core.schemas import EventCreate
-from core.security import check_record_access, require_admin
+from core.security import check_record_access, issue_download_token, require_admin
 from core.storage import (
+    archive_pdf_path,
     cleanup_files,
     event_row_to_dict,
     next_number,
@@ -17,6 +18,7 @@ from core.storage import (
     save_signature,
     signature_path,
 )
+from services import generate_event_pdf
 
 router = APIRouter(prefix="/api", tags=["事件单"])
 
@@ -24,39 +26,66 @@ router = APIRouter(prefix="/api", tags=["事件单"])
 @router.post("/events", status_code=status.HTTP_201_CREATED)
 def create_event(payload: EventCreate):
     data = payload.model_dump()
-    applicant_signature = data.pop("applicant_signature")
+    signature_inputs = {
+        "applicant": data.pop("applicant_signature"),
+        "dept": data.pop("dept_head_signature"),
+    }
     created_at = datetime.now().isoformat(timespec="seconds")
     prefix = f"SJ{datetime.now().strftime('%Y%m%d')}-"
-    initial_status = STATUS_PENDING_TEMPLATE.format(level_name="科室负责人")
 
     with get_conn() as conn:
         event_no = next_number(conn, "event_applications", "event_no", prefix)
-        applicant_signature_path = save_signature(applicant_signature, event_no, "applicant")
+        saved_signatures = {
+            kind: save_signature(data_url, event_no, kind)
+            for kind, data_url in signature_inputs.items()
+        }
         cursor = conn.execute(
             """
             INSERT INTO event_applications
                 (event_no, name, phone, department, apply_date, remark,
-                 applicant_signature_path, current_level, status, review_note,
-                 pdf_path, created_at, updated_at)
+                 applicant_signature_path, dept_signature_path, status, pdf_path, created_at)
             VALUES
                 (:event_no, :name, :phone, :department, :apply_date, :remark,
-                 :applicant_signature_path, 'dept', :status, '',
-                 '', :created_at, :created_at)
+                 :applicant_signature_path, :dept_signature_path, '已提交', '', :created_at)
             """,
             {
                 **data,
                 "event_no": event_no,
                 "created_at": created_at,
-                "status": initial_status,
-                "applicant_signature_path": applicant_signature_path,
+                "applicant_signature_path": saved_signatures["applicant"],
+                "dept_signature_path": saved_signatures["dept"],
             },
         )
         record_id = cursor.lastrowid
+        row = conn.execute(
+            "SELECT * FROM event_applications WHERE id = ?", (record_id,)
+        ).fetchone()
+
+    record = dict(row)
+    for kind in SIGNATURE_KINDS:
+        column = f"{kind}_signature_path"
+        record[column] = str(signature_path(row, kind, "event_no")) if row[column] else ""
+
+    try:
+        generate_event_pdf(record, archive_pdf_path(event_no))
+    except Exception as exc:
+        with get_conn() as conn:
+            conn.execute("DELETE FROM event_applications WHERE id = ?", (record_id,))
+        cleanup_files(signature_path(row, kind, "event_no") for kind in SIGNATURE_KINDS)
+        raise HTTPException(status_code=500, detail=f"事件单 PDF 归档生成失败：{exc}") from exc
+
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE event_applications SET pdf_path = ? WHERE id = ?",
+            (f"archives/{event_no}.pdf", record_id),
+        )
         final_row = conn.execute(
             "SELECT * FROM event_applications WHERE id = ?", (record_id,)
         ).fetchone()
 
-    return event_row_to_dict(final_row)
+    result = event_row_to_dict(final_row)
+    result["download_token"] = issue_download_token("event", record_id)
+    return result
 
 
 @router.get("/events")
@@ -149,13 +178,11 @@ def download_event_pdf(
     check_record_access(token, authorization, "event", record_id)
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT event_no, pdf_path, current_level FROM event_applications WHERE id = ?",
+            "SELECT event_no, pdf_path FROM event_applications WHERE id = ?",
             (record_id,),
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="事件单不存在")
-    if row["current_level"] != "done":
-        raise HTTPException(status_code=409, detail="审核流程尚未完成，PDF 尚未生成")
 
     pdf_path = resolve_pdf_path(row["pdf_path"], row["event_no"])
     if not pdf_path.is_file():

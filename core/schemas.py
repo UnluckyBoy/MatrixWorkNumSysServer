@@ -40,6 +40,7 @@ class ApplicationCreate(BaseModel):
     license_no: str = Field("", max_length=64, description="执业证书编号")
     sign_date: str = Field(..., min_length=8, max_length=32, description="签署日期")
     applicant_signature: str = Field("", description="申请人签名图片（base64 data URL）")
+    dept_head_signature: str = Field("", description="科室负责人签名图片（base64 data URL）")
 
     @field_validator("*", mode="before")
     @classmethod
@@ -95,6 +96,7 @@ class EventCreate(BaseModel):
     apply_date: str = Field(..., min_length=8, max_length=32, description="申请日期")
     remark: str = Field(..., min_length=1, max_length=2000, description="备注说明")
     applicant_signature: str = Field(..., description="申请人签名图片（base64 data URL）")
+    dept_head_signature: str = Field(..., description="科室负责人签名图片（base64 data URL）")
 
     @field_validator("*", mode="before")
     @classmethod
@@ -114,23 +116,3 @@ class EventCreate(BaseModel):
         if len(value) < 8 or value[4:5] != "-" or value[7:8] != "-":
             raise ValueError("申请日期格式应为 YYYY-MM-DD")
         return value
-
-
-class ReviewAction(BaseModel):
-    """审核动作请求：通过或退回，均需对应层级的签名。"""
-
-    action: str = Field(..., description="审核动作：approve通过 / return退回")
-    signature: str = Field("", description="审核人签名图片（base64 data URL）")
-    note: str = Field("", max_length=500, description="审核意见")
-
-    @field_validator("action")
-    @classmethod
-    def validate_action(cls, value):
-        if value not in ("approve", "return"):
-            raise ValueError("审核动作只能是 approve 或 return")
-        return value
-
-    @field_validator("note")
-    @classmethod
-    def strip_note(cls, value):
-        return value.strip() if isinstance(value, str) else value

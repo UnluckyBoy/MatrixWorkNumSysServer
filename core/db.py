@@ -53,15 +53,10 @@ TABLE_SCHEMAS = {
             ("license_no", "VARCHAR(64)", "执业证书编号"),
             ("sign_date", "VARCHAR(32)", "签署日期，格式 YYYY-MM-DD"),
             ("applicant_signature_path", "VARCHAR(512)", "申请人签名图片相对路径，位于 archives/signatures/"),
-            ("dept_signature_path", "VARCHAR(512)", "科室负责人审核签名图片相对路径，位于 archives/signatures/"),
-            ("medical_signature_path", "VARCHAR(512)", "医务科审核签名图片相对路径，位于 archives/signatures/"),
-            ("leader_signature_path", "VARCHAR(512)", "院领导审核签名图片相对路径，位于 archives/signatures/"),
-            ("current_level", "VARCHAR(32) NOT NULL DEFAULT 'dept'", "当前待审核层级：dept/medical/leader/done"),
-            ("status", "VARCHAR(128) NOT NULL DEFAULT '待科室负责人审核'", "申请状态（审核流转文案）"),
-            ("review_note", "VARCHAR(500) NOT NULL DEFAULT ''", "最近一次审核意见"),
-            ("pdf_path", "VARCHAR(512)", "归档PDF相对路径，位于 archives/，终审通过后生成"),
+            ("dept_signature_path", "VARCHAR(512)", "科室负责人签名图片相对路径，位于 archives/signatures/"),
+            ("status", "VARCHAR(32) NOT NULL DEFAULT '已提交'", "申请状态，默认已提交"),
+            ("pdf_path", "VARCHAR(512)", "归档PDF相对路径，位于 archives/"),
             ("created_at", "VARCHAR(32) NOT NULL", "提交时间，ISO格式"),
-            ("updated_at", "VARCHAR(32)", "最近一次审核时间，ISO格式"),
         ],
     ),
     "event_applications": (
@@ -75,28 +70,10 @@ TABLE_SCHEMAS = {
             ("apply_date", "VARCHAR(32) NOT NULL", "申请日期，格式 YYYY-MM-DD"),
             ("remark", "TEXT NOT NULL", "备注说明，必填"),
             ("applicant_signature_path", "VARCHAR(512)", "申请人签名图片相对路径，位于 archives/signatures/"),
-            ("dept_signature_path", "VARCHAR(512)", "科室负责人审核签名图片相对路径，位于 archives/signatures/"),
-            ("medical_signature_path", "VARCHAR(512)", "医务科审核签名图片相对路径，位于 archives/signatures/"),
-            ("leader_signature_path", "VARCHAR(512)", "院领导审核签名图片相对路径，位于 archives/signatures/"),
-            ("current_level", "VARCHAR(32) NOT NULL DEFAULT 'dept'", "当前待审核层级：dept/medical/leader/done"),
-            ("status", "VARCHAR(128) NOT NULL DEFAULT '待科室负责人审核'", "申请状态（审核流转文案）"),
-            ("review_note", "VARCHAR(500) NOT NULL DEFAULT ''", "最近一次审核意见"),
-            ("pdf_path", "VARCHAR(512)", "归档PDF相对路径，位于 archives/，终审通过后生成"),
+            ("dept_signature_path", "VARCHAR(512)", "科室负责人签名图片相对路径，位于 archives/signatures/"),
+            ("status", "VARCHAR(32) NOT NULL DEFAULT '已提交'", "申请状态，默认已提交"),
+            ("pdf_path", "VARCHAR(512)", "归档PDF相对路径，位于 archives/"),
             ("created_at", "VARCHAR(32) NOT NULL", "提交时间，ISO格式"),
-            ("updated_at", "VARCHAR(32)", "最近一次审核时间，ISO格式"),
-        ],
-    ),
-    "approval_logs": (
-        "审核留痕表",
-        [
-            ("id", "INT AUTO_INCREMENT PRIMARY KEY", "主键ID"),
-            ("record_type", "VARCHAR(16) NOT NULL", "记录类型：application工号申请 / event事件单"),
-            ("record_id", "INT NOT NULL", "关联记录ID"),
-            ("level", "VARCHAR(32) NOT NULL", "审核层级：dept科室负责人/medical医务科/leader院领导"),
-            ("action", "VARCHAR(16) NOT NULL", "审核动作：approve通过 / return退回"),
-            ("note", "VARCHAR(500) NOT NULL DEFAULT ''", "审核意见"),
-            ("signature_path", "VARCHAR(512)", "该级审核签名图片相对路径"),
-            ("created_at", "VARCHAR(32) NOT NULL", "审核时间，ISO格式"),
         ],
     ),
     "admin_accounts": (
@@ -135,37 +112,17 @@ INDEXES = [
     ("idx_applications_app_no", "work_number_applications", "app_no"),
     ("idx_applications_created_at", "work_number_applications", "created_at"),
     ("idx_applications_department", "work_number_applications", "department"),
-    ("idx_applications_current_level", "work_number_applications", "current_level"),
     ("idx_events_event_no", "event_applications", "event_no"),
     ("idx_events_created_at", "event_applications", "created_at"),
     ("idx_events_department", "event_applications", "department"),
-    ("idx_events_current_level", "event_applications", "current_level"),
-    ("idx_approval_logs_record", "approval_logs", "record_type, record_id"),
 ]
 
-# 旧库升级：保留历史记录，仅补齐新列（两张业务表都要迁移）
-BUSINESS_TABLES = ("work_number_applications", "event_applications")
-MIGRATION_COLUMNS = {
-    "work_number_applications": [
-        ("sign_date", "VARCHAR(32)"),
-        ("applicant_signature_path", "VARCHAR(512)"),
-        ("dept_signature_path", "VARCHAR(512)"),
-        ("medical_signature_path", "VARCHAR(512)"),
-        ("leader_signature_path", "VARCHAR(512)"),
-        ("current_level", "VARCHAR(32) NOT NULL DEFAULT 'dept'"),
-        ("review_note", "VARCHAR(500) NOT NULL DEFAULT ''"),
-        ("updated_at", "VARCHAR(32)"),
-    ],
-    "event_applications": [
-        ("applicant_signature_path", "VARCHAR(512)"),
-        ("dept_signature_path", "VARCHAR(512)"),
-        ("medical_signature_path", "VARCHAR(512)"),
-        ("leader_signature_path", "VARCHAR(512)"),
-        ("current_level", "VARCHAR(32) NOT NULL DEFAULT 'dept'"),
-        ("review_note", "VARCHAR(500) NOT NULL DEFAULT ''"),
-        ("updated_at", "VARCHAR(32)"),
-    ],
-}
+# 旧库升级：保留历史记录，仅补齐新列
+MIGRATION_COLUMNS = [
+    ("sign_date", "VARCHAR(32)"),
+    ("applicant_signature_path", "VARCHAR(512)"),
+    ("dept_signature_path", "VARCHAR(512)"),
+]
 
 _NAMED_PARAM_RE = re.compile(r":([a-zA-Z_]\w*)")
 
@@ -258,18 +215,14 @@ def _column_names(conn, table: str) -> set:
 
 
 def _create_indexes(conn):
-    # 表名从 INDEXES 动态提取，避免新增表/索引时漏掉导致重复创建（MySQL 报 1061）
-    index_tables = sorted({table for _, table, _ in INDEXES})
-    placeholders = ", ".join(["%s"] * len(index_tables))
     existing = {
         row["INDEX_NAME"]
         for row in conn.execute(
-            f"""
-            SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS
+            """
+            SELECT INDEX_NAME FROM information_schema.STATISTICS
             WHERE TABLE_SCHEMA = DATABASE()
-              AND TABLE_NAME IN ({placeholders})
-            """,
-            tuple(index_tables),
+              AND TABLE_NAME IN ('work_number_applications','event_applications')
+            """
         ).fetchall()
     }
     for name, table, column in INDEXES:
@@ -335,24 +288,11 @@ def init_db():
             if statement.strip():
                 conn.execute(statement)
 
-        for table in BUSINESS_TABLES:
-            existing = _column_names(conn, table)
-            for column, column_type in MIGRATION_COLUMNS[table]:
-                if column not in existing:
-                    conn.execute(
-                        f"ALTER TABLE {table} ADD COLUMN {column} {column_type}"
-                    )
-            # 历史记录（本次改造前已归档）统一标记为终态，避免卡在待审核
-            if "current_level" in existing:
+        existing = _column_names(conn, "work_number_applications")
+        for column, column_type in MIGRATION_COLUMNS:
+            if column not in existing:
                 conn.execute(
-                    f"UPDATE {table} SET current_level = 'done', status = '已完成' "
-                    "WHERE current_level = 'dept' AND status = '已提交'"
-                )
-            else:
-                # 本次刚刚加上 current_level，全部是历史记录
-                conn.execute(
-                    f"UPDATE {table} SET current_level = 'done', status = '已完成' "
-                    "WHERE status = '已提交'"
+                    f"ALTER TABLE work_number_applications ADD COLUMN {column} {column_type}"
                 )
 
         _create_indexes(conn)

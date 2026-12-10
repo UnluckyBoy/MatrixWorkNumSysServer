@@ -23,9 +23,13 @@ services:
   web:
     image: matrix-work-num-sys-web:latest
     ports:
-      - "${WEB_PORT:-9529}:80"
+      # 公网 9527 转发到本机 9529；容器内 HTTPS 监听 443
+      - "${WEB_PORT:-9529}:443"
     environment:
       API_UPSTREAM: http://api:9528
+    volumes:
+      # 真实证书放在部署目录的 certs/ 下：fullchain.pem + privkey.pem
+      - ./certs:/etc/nginx/certs:ro
     depends_on:
       api:
         condition: service_healthy

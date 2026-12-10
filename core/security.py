@@ -12,13 +12,7 @@ import time
 
 from fastapi import Header, HTTPException
 
-from configs.config import (
-    ADMIN_TOKEN_TTL,
-    DOWNLOAD_TOKEN_TTL,
-    REVIEW_LEVEL_ORDER,
-    REVIEW_TOKEN_TTL,
-    TOKEN_SECRET,
-)
+from configs.config import ADMIN_TOKEN_TTL, DOWNLOAD_TOKEN_TTL, TOKEN_SECRET
 from core.db import get_conn, hash_password, verify_password
 
 __all__ = [
@@ -28,9 +22,6 @@ __all__ = [
     "verify_password",
     "issue_admin_token",
     "issue_download_token",
-    "issue_review_token",
-    "verify_review_token",
-    "require_review_level",
     "check_record_access",
     "require_admin",
     "current_admin",
@@ -113,36 +104,6 @@ def _check_download_token(token: str, prefix: str, record_id: int) -> bool:
         and payload.get("prefix") == prefix
         and payload.get("id") == record_id
     )
-
-
-def issue_review_token(level: str) -> str:
-    """签发某一审核层级的专属链接令牌（长期有效，绑定层级）。"""
-    if level not in REVIEW_LEVEL_ORDER:
-        raise ValueError(f"未知审核层级：{level}")
-    return _sign_payload({
-        "kind": "review",
-        "level": level,
-        "exp": time.time() + REVIEW_TOKEN_TTL,
-        "nonce": secrets.token_hex(8),
-    })
-
-
-def verify_review_token(token: str) -> dict | None:
-    """校验审核令牌，返回 payload；无效、伪造或层级不合法均返回 None。"""
-    payload = _verify_signed_token(token or "", "review")
-    if not payload or payload.get("level") not in REVIEW_LEVEL_ORDER:
-        return None
-    return payload
-
-
-def require_review_level(token: str, expected_level: str) -> str:
-    """校验令牌有效且层级匹配，否则抛出 401/403。"""
-    payload = verify_review_token(token)
-    if not payload:
-        raise HTTPException(status_code=401, detail="审核链接无效或已过期")
-    if payload["level"] != expected_level:
-        raise HTTPException(status_code=403, detail="该链接无权审核此层级，请使用对应层级的专属链接")
-    return payload["level"]
 
 
 def _require_admin_from_header(authorization: str | None) -> None:

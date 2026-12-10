@@ -5,18 +5,20 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import FileResponse
 
-from configs.config import SIGNATURE_KINDS, STATUS_PENDING_TEMPLATE
+from configs.config import SIGNATURE_KINDS
 from core.db import get_conn
 from core.schemas import ApplicationCreate
-from core.security import check_record_access, require_admin
+from core.security import check_record_access, issue_download_token, require_admin
 from core.storage import (
     application_row_to_dict,
+    archive_pdf_path,
     cleanup_files,
     next_number,
     resolve_pdf_path,
     save_signature,
     signature_path,
 )
+from services import generate_pdf
 
 router = APIRouter(prefix="/api", tags=["工号申请"])
 
@@ -24,41 +26,70 @@ router = APIRouter(prefix="/api", tags=["工号申请"])
 @router.post("/applications", status_code=status.HTTP_201_CREATED)
 def create_application(payload: ApplicationCreate):
     data = payload.model_dump()
-    applicant_signature = data.pop("applicant_signature")
+    signature_inputs = {
+        "applicant": data.pop("applicant_signature"),
+        "dept": data.pop("dept_head_signature"),
+    }
     created_at = datetime.now().isoformat(timespec="seconds")
     prefix = f"GH{datetime.now().strftime('%Y%m%d')}-"
-    initial_status = STATUS_PENDING_TEMPLATE.format(level_name="科室负责人")
 
     with get_conn() as conn:
         app_no = next_number(conn, "work_number_applications", "app_no", prefix)
-        applicant_signature_path = save_signature(applicant_signature, app_no, "applicant")
+        saved_signatures = {
+            kind: save_signature(data_url, app_no, kind)
+            for kind, data_url in signature_inputs.items()
+        }
         cursor = conn.execute(
             """
             INSERT INTO work_number_applications
                 (app_no, name, gender, id_card, department, position, title,
                  education, phone, email, hire_date, license_no, sign_date,
-                 applicant_signature_path, current_level, status, review_note,
-                 pdf_path, created_at, updated_at)
+                 applicant_signature_path, dept_signature_path, status,
+                 pdf_path, created_at)
             VALUES
                 (:app_no, :name, :gender, :id_card, :department, :position, :title,
                  :education, :phone, :email, :hire_date, :license_no, :sign_date,
-                 :applicant_signature_path, 'dept', :status, '',
-                 '', :created_at, :created_at)
+                 :applicant_signature_path, :dept_signature_path, '已提交',
+                 '', :created_at)
             """,
             {
                 **data,
                 "app_no": app_no,
                 "created_at": created_at,
-                "status": initial_status,
-                "applicant_signature_path": applicant_signature_path,
+                "applicant_signature_path": saved_signatures["applicant"],
+                "dept_signature_path": saved_signatures["dept"],
             },
         )
         record_id = cursor.lastrowid
+        row = conn.execute(
+            "SELECT * FROM work_number_applications WHERE id = ?", (record_id,)
+        ).fetchone()
+
+    # PDF 生成器需要签名图片的绝对路径
+    record = dict(row)
+    for kind in SIGNATURE_KINDS:
+        column = f"{kind}_signature_path"
+        record[column] = str(signature_path(row, kind, "app_no")) if row[column] else ""
+
+    try:
+        generate_pdf(record, archive_pdf_path(app_no))
+    except Exception as exc:
+        with get_conn() as conn:
+            conn.execute("DELETE FROM work_number_applications WHERE id = ?", (record_id,))
+        cleanup_files(signature_path(row, kind, "app_no") for kind in SIGNATURE_KINDS)
+        raise HTTPException(status_code=500, detail=f"PDF 归档生成失败：{exc}") from exc
+
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE work_number_applications SET pdf_path = ? WHERE id = ?",
+            (f"archives/{app_no}.pdf", record_id),
+        )
         final_row = conn.execute(
             "SELECT * FROM work_number_applications WHERE id = ?", (record_id,)
         ).fetchone()
 
     result = application_row_to_dict(final_row)
+    result["download_token"] = issue_download_token("application", record_id)
     return result
 
 
@@ -163,13 +194,11 @@ def download_pdf(
     check_record_access(token, authorization, "application", record_id)
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT app_no, pdf_path, current_level FROM work_number_applications WHERE id = ?",
+            "SELECT app_no, pdf_path FROM work_number_applications WHERE id = ?",
             (record_id,),
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="申请记录不存在")
-    if row["current_level"] != "done":
-        raise HTTPException(status_code=409, detail="审核流程尚未完成，PDF 尚未生成")
 
     pdf_path = resolve_pdf_path(row["pdf_path"], row["app_no"])
     if not pdf_path.is_file():
