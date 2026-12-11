@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from configs.config import ARCHIVES_DIR, SIGNATURE_DIR
 from core.db import init_db
-from routers import admin, applications, events
+from routers import admin, applications, events, stats
 
 
 @asynccontextmanager
@@ -45,6 +45,7 @@ def health():
 app.include_router(admin.router)
 app.include_router(applications.router)
 app.include_router(events.router)
+app.include_router(stats.router)
 
 
 if __name__ == "__main__":

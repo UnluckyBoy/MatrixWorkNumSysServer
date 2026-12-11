@@ -80,8 +80,9 @@ TABLE_SCHEMAS = {
         "管理员账号表",
         [
             ("id", "INT AUTO_INCREMENT PRIMARY KEY", "主键ID"),
-            ("username", "VARCHAR(64) NOT NULL UNIQUE", "管理员账号"),
+            ("username", "VARCHAR(64) NOT NULL UNIQUE", "登录账号"),
             ("password_hash", "VARCHAR(128) NOT NULL", "密码哈希（PBKDF2-SHA256，不存明文）"),
+            ("role", "VARCHAR(32) NOT NULL DEFAULT 'admin'", "角色：admin管理员 specialist科室专员 user普通用户"),
             ("is_active", "TINYINT(1) NOT NULL DEFAULT 1", "是否启用：1启用 0禁用"),
             ("created_at", "VARCHAR(32) NOT NULL", "创建时间，ISO格式"),
             ("updated_at", "VARCHAR(32) NOT NULL", "更新时间，ISO格式"),
@@ -295,6 +296,16 @@ def init_db():
                     f"ALTER TABLE work_number_applications ADD COLUMN {column} {column_type}"
                 )
 
+        # 旧库升级：admin_accounts 补 role 列，已有账号统一补为管理员
+        admin_columns = _column_names(conn, "admin_accounts")
+        if "role" not in admin_columns:
+            conn.execute(
+                "ALTER TABLE admin_accounts "
+                "ADD COLUMN role VARCHAR(32) NOT NULL DEFAULT 'admin' "
+                "COMMENT '角色：admin管理员 specialist科室专员 user普通用户'"
+            )
+            conn.execute("UPDATE admin_accounts SET role = 'admin' WHERE role = '' OR role IS NULL")
+
         _create_indexes(conn)
 
         # 首次启动时写入默认管理员账号（仅当表中无任何账号时）
@@ -303,8 +314,8 @@ def init_db():
             salt, digest = hash_password("matrix@9527")
             now = datetime.now().isoformat(timespec="seconds")
             conn.execute(
-                "INSERT INTO admin_accounts (username, password_hash, is_active, created_at, updated_at) "
-                "VALUES (?, ?, 1, ?, ?)",
+                "INSERT INTO admin_accounts (username, password_hash, role, is_active, created_at, updated_at) "
+                "VALUES (?, ?, 'admin', 1, ?, ?)",
                 ("matrix", f"{salt}${digest}", now, now),
             )
 

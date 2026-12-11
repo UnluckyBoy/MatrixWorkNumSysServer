@@ -24,6 +24,50 @@ class AdminPasswordChange(BaseModel):
     new_password: str = Field(..., min_length=6, max_length=128)
 
 
+class UserCreate(BaseModel):
+    """创建账号请求"""
+
+    username: str = Field(..., min_length=1, max_length=64)
+    password: str = Field(..., min_length=6, max_length=128)
+    role: str = Field(..., description="角色：admin/specialist/user")
+
+    @field_validator("username")
+    @classmethod
+    def strip_username(cls, value):
+        return value.strip()
+
+    @field_validator("role")
+    @classmethod
+    def validate_role(cls, value):
+        from configs.config import ROLES
+
+        if value not in ROLES:
+            raise ValueError("角色必须是 admin、specialist 或 user")
+        return value
+
+
+class UserUpdate(BaseModel):
+    """修改账号角色/启用状态请求"""
+
+    role: str | None = Field(None, description="角色：admin/specialist/user")
+    is_active: bool | None = Field(None, description="是否启用")
+
+    @field_validator("role")
+    @classmethod
+    def validate_role(cls, value):
+        from configs.config import ROLES
+
+        if value is not None and value not in ROLES:
+            raise ValueError("角色必须是 admin、specialist 或 user")
+        return value
+
+
+class UserPasswordReset(BaseModel):
+    """重置账号密码请求"""
+
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
 class ApplicationCreate(BaseModel):
     """工号申请表单提交数据"""
 
