@@ -12,7 +12,6 @@ from core.security import (
     check_record_access,
     issue_download_token,
     require_admin,
-    require_roles,
 )
 from core.storage import (
     archive_pdf_path,
@@ -29,7 +28,7 @@ router = APIRouter(prefix="/api", tags=["事件单"])
 
 
 @router.post("/events", status_code=status.HTTP_201_CREATED)
-def create_event(payload: EventCreate, _: dict = Depends(require_roles())):
+def create_event(payload: EventCreate):
     data = payload.model_dump()
     signature_inputs = {
         "applicant": data.pop("applicant_signature"),
