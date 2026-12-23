@@ -88,6 +88,16 @@ TABLE_SCHEMAS = {
             ("updated_at", "VARCHAR(32) NOT NULL", "更新时间，ISO格式"),
         ],
     ),
+    "notification_recipients": (
+        "通知收件邮箱表",
+        [
+            ("id", "INT AUTO_INCREMENT PRIMARY KEY", "主键ID"),
+            ("email", "VARCHAR(128) NOT NULL UNIQUE", "接收通知的邮箱地址"),
+            ("label", "VARCHAR(64) NOT NULL DEFAULT ''", "备注名称（如：张三/办公室）"),
+            ("is_active", "TINYINT(1) NOT NULL DEFAULT 1", "是否启用：1启用 0禁用"),
+            ("created_at", "VARCHAR(32) NOT NULL", "创建时间，ISO格式"),
+        ],
+    ),
 }
 
 

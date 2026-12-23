@@ -23,6 +23,7 @@ from core.storage import (
     signature_path,
 )
 from services import generate_event_pdf
+from services.notify import notify_submission
 
 router = APIRouter(prefix="/api", tags=["事件单"])
 
@@ -89,6 +90,18 @@ def create_event(payload: EventCreate):
 
     result = event_row_to_dict(final_row)
     result["download_token"] = issue_download_token("event", record_id)
+    notify_submission(
+        "event",
+        result["event_no"],
+        result["created_at"],
+        {
+            "name": result.get("name", ""),
+            "department": result.get("department", ""),
+            "phone": result.get("phone", ""),
+            "apply_date": result.get("apply_date", ""),
+            "remark": result.get("remark", ""),
+        },
+    )
     return result
 
 

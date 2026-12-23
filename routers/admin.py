@@ -4,15 +4,19 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from configs.config import ROLE_ADMIN, ROLE_LABELS
+from configs.config import ROLE_ADMIN, ROLE_LABELS, mail_configured
 from core.db import get_conn, hash_password, verify_password
 from core.schemas import (
     AdminLogin,
     AdminPasswordChange,
+    MailTestPayload,
+    RecipientCreate,
+    RecipientUpdate,
     UserCreate,
     UserPasswordReset,
     UserUpdate,
 )
+from services.notify import send_test_mail
 from core.security import (
     ADMIN_TOKEN_TTL,
     current_admin,
@@ -218,3 +222,110 @@ def delete_user(user_id: int, actor: dict = Depends(current_identity)):
             raise HTTPException(status_code=400, detail="必须保留至少一个启用的管理员账号")
         conn.execute("DELETE FROM admin_accounts WHERE id = ?", (user_id,))
     return {"success": True}
+
+
+# ---------------------------------------------------------------- 通知收件邮箱管理
+
+
+@router.get("/mail-config")
+def get_mail_config(_: None = Depends(require_admin_role)):
+    """返回邮件服务配置状态（不暴露密码）。"""
+    with get_conn() as conn:
+        enabled = conn.execute(
+            "SELECT COUNT(*) AS n FROM notification_recipients WHERE is_active = 1"
+        ).fetchone()["n"]
+    return {"configured": mail_configured(), "enabled_recipients": enabled}
+
+
+@router.get("/recipients")
+def list_recipients(_: None = Depends(require_admin_role)):
+    """通知收件邮箱列表，仅管理员可访问。"""
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT id, email, label, is_active, created_at "
+            "FROM notification_recipients ORDER BY id"
+        ).fetchall()
+    return [
+        {
+            "id": row["id"],
+            "email": row["email"],
+            "label": row["label"],
+            "is_active": bool(row["is_active"]),
+            "created_at": row["created_at"],
+        }
+        for row in rows
+    ]
+
+
+@router.post("/recipients", status_code=201)
+def create_recipient(payload: RecipientCreate, _: None = Depends(require_admin_role)):
+    """新增通知收件邮箱，仅管理员可访问。"""
+    with get_conn() as conn:
+        exists = conn.execute(
+            "SELECT COUNT(*) AS n FROM notification_recipients WHERE email = ?",
+            (payload.email,),
+        ).fetchone()["n"]
+        if exists:
+            raise HTTPException(status_code=400, detail="该邮箱已在通知列表中")
+        now = datetime.now().isoformat(timespec="seconds")
+        conn.execute(
+            "INSERT INTO notification_recipients (email, label, is_active, created_at) "
+            "VALUES (?, ?, 1, ?)",
+            (payload.email, payload.label, now),
+        )
+    return {"success": True, "email": payload.email}
+
+
+@router.put("/recipients/{recipient_id}")
+def update_recipient(
+    recipient_id: int, payload: RecipientUpdate, _: None = Depends(require_admin_role)
+):
+    """修改通知收件邮箱地址、备注或启用状态，仅管理员可访问。"""
+    with get_conn() as conn:
+        target = conn.execute(
+            "SELECT email, label, is_active FROM notification_recipients WHERE id = ?",
+            (recipient_id,),
+        ).fetchone()
+        if target is None:
+            raise HTTPException(status_code=404, detail="收件邮箱不存在")
+
+        new_email = payload.email if payload.email is not None else target["email"]
+        new_label = payload.label if payload.label is not None else target["label"]
+        new_active = (
+            payload.is_active if payload.is_active is not None else bool(target["is_active"])
+        )
+        if new_email != target["email"]:
+            exists = conn.execute(
+                "SELECT COUNT(*) AS n FROM notification_recipients WHERE email = ? AND id <> ?",
+                (new_email, recipient_id),
+            ).fetchone()["n"]
+            if exists:
+                raise HTTPException(status_code=400, detail="该邮箱已在通知列表中")
+
+        conn.execute(
+            "UPDATE notification_recipients SET email = ?, label = ?, is_active = ? WHERE id = ?",
+            (new_email, new_label, 1 if new_active else 0, recipient_id),
+        )
+    return {"success": True}
+
+
+@router.delete("/recipients/{recipient_id}")
+def delete_recipient(recipient_id: int, _: None = Depends(require_admin_role)):
+    """删除通知收件邮箱，仅管理员可访问。"""
+    with get_conn() as conn:
+        rowcount = conn.execute(
+            "DELETE FROM notification_recipients WHERE id = ?", (recipient_id,)
+        ).rowcount
+    if not rowcount:
+        raise HTTPException(status_code=404, detail="收件邮箱不存在")
+    return {"success": True}
+
+
+@router.post("/mail/test")
+def test_mail(payload: MailTestPayload, _: None = Depends(require_admin_role)):
+    """发送测试邮件，验证 SMTP 配置是否可用；失败时返回明确错误。"""
+    try:
+        send_test_mail(payload.to)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"测试邮件发送失败：{exc}") from exc
+    return {"success": True, "message": "测试邮件已发送"}

@@ -14,6 +14,14 @@ services:
       MYSQL_USER: ${MYSQL_USER:-matrix}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-matrixworknum}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
+      # 邮件通知（通用 SMTP；留空则不发信，不影响业务提交）
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-465}
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_USE_SSL: ${MAIL_USE_SSL:-true}
+      MAIL_USE_STARTTLS: ${MAIL_USE_STARTTLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-}
     volumes:
       - ./MatrixWorkNumSysServer/archives:/app/archives
     extra_hosts:

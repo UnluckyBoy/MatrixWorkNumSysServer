@@ -19,6 +19,7 @@ from core.storage import (
     signature_path,
 )
 from services import generate_pdf
+from services.notify import notify_submission
 
 router = APIRouter(prefix="/api", tags=["工号申请"])
 
@@ -90,6 +91,16 @@ def create_application(payload: ApplicationCreate):
 
     result = application_row_to_dict(final_row)
     result["download_token"] = issue_download_token("application", record_id)
+    notify_submission(
+        "application",
+        result["app_no"],
+        result["created_at"],
+        {
+            "name": result.get("name", ""),
+            "department": result.get("department", ""),
+            "phone": result.get("phone", ""),
+        },
+    )
     return result
 
 

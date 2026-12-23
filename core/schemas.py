@@ -68,6 +68,63 @@ class UserPasswordReset(BaseModel):
     new_password: str = Field(..., min_length=6, max_length=128)
 
 
+class RecipientCreate(BaseModel):
+    """新增通知收件邮箱请求"""
+
+    email: str = Field(..., min_length=5, max_length=128)
+    label: str = Field("", max_length=64)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value):
+        value = value.strip()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+            raise ValueError("邮箱格式不正确")
+        return value
+
+    @field_validator("label")
+    @classmethod
+    def strip_label(cls, value):
+        return value.strip()
+
+
+class RecipientUpdate(BaseModel):
+    """修改通知收件邮箱请求"""
+
+    email: str | None = Field(None, min_length=5, max_length=128)
+    label: str | None = Field(None, max_length=64)
+    is_active: bool | None = Field(None, description="是否启用")
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value):
+        if value is None:
+            return value
+        value = value.strip()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+            raise ValueError("邮箱格式不正确")
+        return value
+
+    @field_validator("label")
+    @classmethod
+    def strip_label(cls, value):
+        return value.strip() if value is not None else value
+
+
+class MailTestPayload(BaseModel):
+    """发送测试邮件请求"""
+
+    to: str = Field(..., min_length=5, max_length=128)
+
+    @field_validator("to")
+    @classmethod
+    def validate_to(cls, value):
+        value = value.strip()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+            raise ValueError("邮箱格式不正确")
+        return value
+
+
 class ApplicationCreate(BaseModel):
     """工号申请表单提交数据"""
 

@@ -37,7 +37,15 @@ $envLines = @(
     "MYSQL_DATABASE=matrixworknum",
     "MYSQL_PASSWORD=",
     "API_PORT=9528",
-    "WEB_PORT=9529"
+    "WEB_PORT=9529",
+    "# Mail notification (SMTP); leave MAIL_HOST empty to disable",
+    "MAIL_HOST=",
+    "MAIL_PORT=465",
+    "MAIL_USER=",
+    "MAIL_PASSWORD=",
+    "MAIL_USE_SSL=true",
+    "MAIL_USE_STARTTLS=false",
+    "MAIL_FROM="
 )
 # LF 且不带 BOM，避免 Linux 上 docker compose 读到 CRLF
 $envContent = ($envLines -join "`n") + "`n"

@@ -7,7 +7,19 @@
 set -eu
 
 echo "==> 准备目录与环境变量"
-cp .env.server .env
+if [ ! -f .env ]; then
+  cp .env.server .env
+else
+  # 保留已填写的配置（含 SMTP 参数），仅补齐 .env 中缺失的键
+  while IFS='=' read -r key value || [ -n "$key" ]; do
+    case "$key" in
+      ''|\#*) continue ;;
+    esac
+    if ! grep -q "^${key}=" .env; then
+      printf '%s=%s\n' "$key" "$value" >> .env
+    fi
+  done < .env.server
+fi
 mkdir -p MatrixWorkNumSysServer/archives/signatures
 
 echo "==> 加载前后端镜像"
